@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Чат</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+    <main>
+        <h1>Чат</h1>
+
+        <div class="name-row">
+            <label for="name-input">Ваше имя:</label>
+            <input id="name-input" type="text" autocomplete="off" maxlength="32" placeholder="Имя">
+        </div>
+
+        <ul id="messages">
+            {% for message in messages %}
+                <li data-id="{{ message.id }}"><b>{{ message.author }}</b>{{ message.text }}</li>
+            {% endfor %}
+        </ul>
+
+        <form id="send-form">
+            <input id="text-input" type="text" autocomplete="off" maxlength="1000" required placeholder="Сообщение">
+            <button type="submit">Отправить</button>
+        </form>
+    </main>
+
+    <script>
+        const nameInput = document.getElementById('name-input');
+        const form = document.getElementById('send-form');
+        const input = document.getElementById('text-input');
+        const list = document.getElementById('messages');
+
+        nameInput.value = localStorage.getItem('chat_author') || '';
+
+        let lastId = {% if messages %}{{ messages[-1].id }}{% else %}0{% endif %};
+
+        // Помечаем li как «свои», если автор совпадает с введённым именем.
+        // Делаем это и при загрузке (для серверного рендера), и при каждом новом сообщении,
+        // и при смене имени.
+        function applySelfClass() {
+            const me = nameInput.value.trim();
+            list.querySelectorAll('li').forEach((li) => {
+                const author = li.querySelector('b')?.textContent || '';
+                li.classList.toggle('self', me !== '' && author === me);
+            });
+        }
+
+        function renderMessage(message) {
+            const li = document.createElement('li');
+            li.dataset.id = message.id;
+            const author = document.createElement('b');
+            author.textContent = message.author;
+            li.appendChild(author);
+            li.appendChild(document.createTextNode(message.text));
+            list.appendChild(li);
+            lastId = message.id;
+            applySelfClass();
+            // Прокручиваем ленту вниз, чтобы новое сообщение всегда было видно.
+            list.scrollTop = list.scrollHeight;
+        }
+
+        nameInput.addEventListener('input', () => {
+            localStorage.setItem('chat_author', nameInput.value);
+            applySelfClass();
+        });
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const author = nameInput.value.trim();
+            const text = input.value.trim();
+            if (!author) {
+                nameInput.focus();
+                return;
+            }
+            if (!text) return;
+            await fetch('/api/messages', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ author, text }),
+            });
+            input.value = '';
+            input.focus();
+        });
+
+        async function pollForever() {
+            while (true) {
+                try {
+                    const response = await fetch(`/api/messages?since=${lastId}`);
+                    const messages = await response.json();
+                    messages.forEach(renderMessage);
+                } catch (e) {
+                    await new Promise((resolve) => setTimeout(resolve, 2000));
+                }
+            }
+        }
+
+        applySelfClass();
+        list.scrollTop = list.scrollHeight;
+        pollForever();
+    </script>
+</body>
+</html>

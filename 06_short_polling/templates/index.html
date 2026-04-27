@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Чат</title>
+</head>
+<body>
+    <h1>Чат</h1>
+    <ul id="messages">
+        {% for message in messages %}
+            <li data-id="{{ message.id }}">#{{ message.id }} — {{ message.text }}</li>
+        {% endfor %}
+    </ul>
+
+    <form id="send-form">
+        <input id="text-input" type="text" autocomplete="off" required>
+        <button type="submit">Отправить</button>
+    </form>
+
+    <script>
+        const form = document.getElementById('send-form');
+        const input = document.getElementById('text-input');
+        const list = document.getElementById('messages');
+
+        // ID последнего отрисованного сообщения. Сервер вернёт только id > lastId.
+        // Стартовое значение берём из шаблона: id последнего из уже отрисованных <li>.
+        let lastId = {% if messages %}{{ messages[-1].id }}{% else %}0{% endif %};
+
+        function renderMessage(message) {
+            const li = document.createElement('li');
+            li.dataset.id = message.id;
+            li.textContent = `#${message.id} — ${message.text}`;
+            list.appendChild(li);
+            lastId = message.id;
+        }
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const text = input.value.trim();
+            if (!text) return;
+            await fetch('/api/messages', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text }),
+            });
+            input.value = '';
+            input.focus();
+            // Не дорисовываем сообщение сами — следующий poll его подхватит,
+            // и логика отрисовки остаётся в одном месте.
+        });
+
+        // Короткий polling: раз в 2 секунды спрашиваем «что нового?».
+        async function poll() {
+            try {
+                const response = await fetch(`/api/messages?since=${lastId}`);
+                const messages = await response.json();
+                messages.forEach(renderMessage);
+            } catch (e) {
+                // Сеть пропала — просто пропустим тик, попробуем в следующий.
+            }
+        }
+        setInterval(poll, 2000);
+    </script>
+</body>
+</html>

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Чат</title>
+</head>
+<body>
+    <h1>Чат</h1>
+    <ul id="messages">
+        {% for message in messages %}
+            <li>#{{ message.id }} — {{ message.text }}</li>
+        {% endfor %}
+    </ul>
+
+    <form id="send-form">
+        <input id="text-input" type="text" autocomplete="off" required>
+        <button type="submit">Отправить</button>
+    </form>
+
+    <script>
+        const form = document.getElementById('send-form');
+        const input = document.getElementById('text-input');
+        const list = document.getElementById('messages');
+
+        form.addEventListener('submit', async (event) => {
+            // event.preventDefault() отменяет дефолтное поведение браузера —
+            // отправку формы и перезагрузку страницы. Дальше всё делаем сами.
+            event.preventDefault();
+
+            const text = input.value.trim();
+            if (!text) return;
+
+            const response = await fetch('/api/messages', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text }),
+            });
+            if (!response.ok) return;
+
+            const message = await response.json();
+
+            const li = document.createElement('li');
+            li.textContent = `#${message.id} — ${message.text}`;
+            list.appendChild(li);
+
+            input.value = '';
+            input.focus();
+        });
+    </script>
+</body>
+</html>

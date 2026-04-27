@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Чат</title>
+</head>
+<body>
+    <h1>Чат</h1>
+
+    <p>
+        Ваше имя:
+        <input id="name-input" type="text" autocomplete="off" maxlength="32" placeholder="Имя">
+    </p>
+
+    <ul id="messages">
+        {% for message in messages %}
+            <li data-id="{{ message.id }}"><b>{{ message.author }}</b>: {{ message.text }}</li>
+        {% endfor %}
+    </ul>
+
+    <form id="send-form">
+        <input id="text-input" type="text" autocomplete="off" maxlength="1000" required>
+        <button type="submit">Отправить</button>
+    </form>
+
+    <script>
+        const nameInput = document.getElementById('name-input');
+        const form = document.getElementById('send-form');
+        const input = document.getElementById('text-input');
+        const list = document.getElementById('messages');
+
+        // localStorage — простое key/value хранилище в браузере, переживает перезагрузку.
+        // Имя пользователя там удобно держать: один раз ввёл — оно подставится в следующий раз.
+        nameInput.value = localStorage.getItem('chat_author') || '';
+        nameInput.addEventListener('input', () => {
+            localStorage.setItem('chat_author', nameInput.value);
+        });
+
+        let lastId = {% if messages %}{{ messages[-1].id }}{% else %}0{% endif %};
+
+        function renderMessage(message) {
+            const li = document.createElement('li');
+            li.dataset.id = message.id;
+            // textContent сам экранирует спецсимволы — никакой подстановки HTML.
+            // Для жирного имени собираем элемент из двух частей.
+            const author = document.createElement('b');
+            author.textContent = message.author;
+            li.appendChild(author);
+            li.appendChild(document.createTextNode(`: ${message.text}`));
+            list.appendChild(li);
+            lastId = message.id;
+        }
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const author = nameInput.value.trim();
+            const text = input.value.trim();
+            if (!author) {
+                nameInput.focus();
+                return;
+            }
+            if (!text) return;
+            await fetch('/api/messages', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ author, text }),
+            });
+            input.value = '';
+            input.focus();
+        });
+
+        async function pollForever() {
+            while (true) {
+                try {
+                    const response = await fetch(`/api/messages?since=${lastId}`);
+                    const messages = await response.json();
+                    messages.forEach(renderMessage);
+                } catch (e) {
+                    await new Promise((resolve) => setTimeout(resolve, 2000));
+                }
+            }
+        }
+        pollForever();
+    </script>
+</body>
+</html>
